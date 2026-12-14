@@ -91,7 +91,7 @@ def check_refund_status(order_id: str) -> str:
             when = a["created_at"][:16].replace("T", " ")
             done = f", resolved {a['resolved_at'][:16].replace('T', ' ')} UTC" if a.get("resolved_at") else ""
             lines.append(f"- {a['id']}: {a['amount_egp']} EGP, {labels.get(a['status'], a['status'])}, "
-                         f"reason: {a['reason'] or 'none given'}, requested {when} UTC{done}")
+                         f"customer's reason: {a['reason'] or 'none given'}, requested {when} UTC{done}")
     return "\n".join(lines)
 
 

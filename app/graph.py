@@ -1,12 +1,16 @@
 import logging
+import re
 from typing import Literal
+
+from langchain_core.messages import AIMessage, SystemMessage
 
 from dotenv import load_dotenv
 from langgraph.graph import StateGraph, END, MessagesState
 from langchain.agents import create_agent
 from app.helper import clean_history, language_instruction
 from app.llm import get_llm
-from app.tools import ORDER_TOOLS, BILLING_TOOLS, FAQ_TOOLS
+from app.tools import ORDER_TOOLS, BILLING_TOOLS, FAQ_TOOLS, repo
+from app.approvals import find_open_approval
 from app.prompts import SUPERVISOR, ORDER_AGENT, BILLING_AGENT, FAQ_AGENT
 from app.logging_config import setup_logging
 
@@ -50,11 +54,57 @@ def order_node(state: RoutedState) -> dict:
     return {"messages": [reply]}
 
 
+# A reply that says a refund was done, or is about to be done ("I've processed", "has been submitted",
+# "I'll go ahead", "one moment"). Used with the database to catch the model claiming a refund it never issued.
+REFUND_CLAIM = re.compile(
+    r"\b(i've|i have|we've|we have|has been|have been|is being)\s+(fully\s+)?(processed|issued|submitted|initiated|refunded)"
+    r"|\b(i'll|i will|let me|i'm going to)\s+(now\s+)?(go ahead|process|submit|issue)"
+    r"|one moment"
+    r"|تم (استرداد|إرجاع|ترجيع|رد|تقديم)|سيتم|هيتم",
+    re.IGNORECASE,
+)
+
+
+def _claims_unbacked_refund(reply: str, clean) -> bool:
+    """True if the reply claims a refund, but the database has no pending/approved refund to back it."""
+    text = reply.replace("\u2019", "'")
+    if not REFUND_CLAIM.search(text):
+        return False
+    order_ids = set(re.findall(r"\b\d{4}\b", text + " " + str(clean[-2].content if len(clean) > 1 else "")))
+    if not order_ids:
+        return True
+    return any(find_open_approval(oid) is None for oid in order_ids if repo.get(oid))
+
+
+RETRY_NUDGE = ("Your reply said a refund was or will be processed, but you never called issue_refund. "
+               "If the refund is justified under policy, call issue_refund now and report its exact result. "
+               "If it is not justified, reply again without claiming a refund. "
+               "Write your reply to the customer as a fresh answer: do not mention this correction, "
+               "and do not describe a request you just created as 'already' existing.")
+
+
+def _called(messages, tool_name: str) -> bool:
+    return any(tc["name"] == tool_name for m in messages for tc in (getattr(m, "tool_calls", None) or []))
+
+
 def billing_node(state: RoutedState) -> dict:
     clean = clean_history(state["messages"])
     clean.append(language_instruction(clean))
     result = billing_agent.invoke({"messages": clean})
     reply = result["messages"][-1]
+
+    # Guard: never let the bot claim a refund that issue_refund didn't actually perform.
+    if not _called(result["messages"], "issue_refund") and _claims_unbacked_refund(str(reply.content), clean):
+        logger.warning("Billing agent claimed a refund without calling issue_refund; retrying once")
+        result = billing_agent.invoke({"messages": result["messages"] + [SystemMessage(RETRY_NUDGE)]})
+        reply = result["messages"][-1]
+        if not _called(result["messages"], "issue_refund") and _claims_unbacked_refund(str(reply.content), clean):
+            logger.error("Billing agent still claimed a refund without issuing it; returning a safe reply")
+            arabic = "Arabic" in str(clean[-1].content)
+            reply = AIMessage(
+                "معلش، مقدرتش أكمّل طلب الاسترداد دلوقتي. ممكن تبعت طلبك تاني؟" if arabic else
+                "Sorry, I couldn't complete the refund request just now. Could you send your request again?"
+            )
     return {"messages": [reply]}
 
 

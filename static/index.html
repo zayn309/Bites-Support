@@ -351,6 +351,9 @@
 const SESSIONS_KEY = "bites_sessions";       // array of {id, label, updatedAt}
 const CURRENT_KEY = "bites_session_id";
 
+// Open a specific conversation via ?session=<id> (e.g. a prepared demo conversation)
+const urlSession = new URLSearchParams(location.search).get("session");
+if (urlSession) localStorage.setItem(CURRENT_KEY, urlSession);
 let sessionId = localStorage.getItem(CURRENT_KEY);
 const chat = document.getElementById("chat");
 const input = document.getElementById("input");
@@ -532,6 +535,7 @@ document.addEventListener("click", (e) => {
 });
 input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
 
+if (urlSession) upsertSession(urlSession, "Interview demo");
 loadHistory(sessionId);
 input.focus();
 </script>

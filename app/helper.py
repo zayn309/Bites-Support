@@ -21,4 +21,6 @@ def language_instruction(messages):
     last = next((m for m in reversed(messages) if isinstance(m, HumanMessage)), None)
     text = str(last.content) if last else ""
     lang = "Arabic (use the same dialect as the customer)" if re.search(r"[\u0600-\u06FF]", text) else "English"
-    return SystemMessage(f"Reply only in {lang}, the language of the customer's latest message.")
+    return SystemMessage(f"Reply only in {lang}, the language of the customer's latest message. "
+                         "Format: plain sentences or short '-' bullet lists, **bold** allowed; "
+                         "never use markdown tables or headings (the chat window cannot display them).")
