@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 
 from langchain_core.tools import tool
-from app.approvals import create_approval, find_open_approval, REFUND_APPROVAL_THRESHOLD_EGP
+from app.approvals import create_approval, find_open_approval, list_for_order, REFUND_APPROVAL_THRESHOLD_EGP
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,34 @@ def refund_status(o) -> str:
         return f"refund of {existing['amount_egp']} EGP pending manager review (reference: {existing['id']})"
     if existing or o.refunded:
         return "already refunded"
+    history = list_for_order(o.id)
+    if history and history[-1]["status"] == "rejected":
+        return f"refund of {history[-1]['amount_egp']} EGP was rejected by a manager (reference: {history[-1]['id']})"
     return "none"
+
+
+@tool
+def check_refund_status(order_id: str) -> str:
+    """Check the refund status of an order and its full refund history: every request,
+    its amount, reason, status (refunded, pending manager review, rejected by a manager) and dates.
+    Use this whenever the customer asks about a refund, and before issuing one."""
+    logger.info("TOOL CALLED: check_refund_status(order_id=%s)", order_id)
+    o = repo.get(order_id)
+    if not o:
+        return f"No order found with ID {order_id}."
+    labels = {"approved": "refunded", "pending": "pending manager review", "rejected": "rejected by a manager"}
+    lines = [f"Order {order_id} current refund status: {refund_status(o)}."]
+    history = list_for_order(order_id)
+    if not history:
+        lines.append("History: no refund requests for this order.")
+    else:
+        lines.append("History (oldest first):")
+        for a in history:
+            when = a["created_at"][:16].replace("T", " ")
+            done = f", resolved {a['resolved_at'][:16].replace('T', ' ')} UTC" if a.get("resolved_at") else ""
+            lines.append(f"- {a['id']}: {a['amount_egp']} EGP, {labels.get(a['status'], a['status'])}, "
+                         f"reason: {a['reason'] or 'none given'}, requested {when} UTC{done}")
+    return "\n".join(lines)
 
 
 @tool
@@ -109,6 +136,6 @@ def issue_refund(order_id: str, amount_egp: float, reason: str) -> str:
 
 from app.rag import search_faq  # noqa: E402
 
-ORDER_TOOLS = [get_order_status, list_customer_orders, search_faq]
-BILLING_TOOLS = [issue_refund, get_order_status, search_faq]
+ORDER_TOOLS = [get_order_status, list_customer_orders, check_refund_status, search_faq]
+BILLING_TOOLS = [issue_refund, get_order_status, check_refund_status, search_faq]
 FAQ_TOOLS = [search_faq]

@@ -28,14 +28,20 @@ def init_db():
                 created_at TEXT NOT NULL
             )
         """)
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(approvals)")]
+        if "resolved_at" not in cols:  # migrate databases created before refund history existed
+            conn.execute("ALTER TABLE approvals ADD COLUMN resolved_at TEXT")
 
 
 def create_approval(order_id: str, amount_egp: float, reason: str, status: str = "pending") -> str:
     approval_id = str(uuid.uuid4())[:8]
+    now = datetime.now(timezone.utc).isoformat()
+    resolved_at = None if status == "pending" else now
     with _get_conn() as conn:
         conn.execute(
-            "INSERT INTO approvals (id, order_id, amount_egp, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (approval_id, order_id, amount_egp, reason, status, datetime.now(timezone.utc).isoformat()),
+            "INSERT INTO approvals (id, order_id, amount_egp, reason, status, created_at, resolved_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (approval_id, order_id, amount_egp, reason, status, now, resolved_at),
         )
     logger.info("Approval created: id=%s order=%s amount=%.2f", approval_id, order_id, amount_egp)
     return approval_id
@@ -57,6 +63,15 @@ def find_open_approval(order_id: str) -> dict | None:
         return dict(row) if row else None
 
 
+def list_for_order(order_id: str) -> list[dict]:
+    """Every refund request ever made for this order, oldest first."""
+    with _get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM approvals WHERE order_id = ? ORDER BY created_at", (order_id,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+
 def get_approval(approval_id: str) -> dict | None:
     with _get_conn() as conn:
         row = conn.execute("SELECT * FROM approvals WHERE id = ?", (approval_id,)).fetchone()
@@ -65,7 +80,10 @@ def get_approval(approval_id: str) -> dict | None:
 
 def set_status(approval_id: str, status: str):
     with _get_conn() as conn:
-        conn.execute("UPDATE approvals SET status = ? WHERE id = ?", (status, approval_id))
+        conn.execute(
+            "UPDATE approvals SET status = ?, resolved_at = ? WHERE id = ?",
+            (status, datetime.now(timezone.utc).isoformat(), approval_id),
+        )
     logger.info("Approval %s marked %s", approval_id, status)
 
 
