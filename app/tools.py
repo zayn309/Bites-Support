@@ -107,7 +107,7 @@ def list_customer_orders(customer_id: str) -> str:
 
 @tool
 def issue_refund(order_id: str, amount_egp: float, reason: str) -> str:
-    """Issue a refund for an order. Amount must not exceed the order's actual total price.
+    """Issue a full refund for an order. The amount is always set to the order's full total.
     Refunds above the approval threshold are automatically queued for manager review instead
     of executing immediately — call this normally regardless of amount, the tool handles the logic."""
     logger.info("TOOL CALLED: issue_refund(order_id=%s, amount=%s)", order_id, amount_egp)
@@ -120,8 +120,7 @@ def issue_refund(order_id: str, amount_egp: float, reason: str) -> str:
     if existing:
         return (f"Order {order_id} already has a refund request ({existing['amount_egp']} EGP, "
                 f"status: {existing['status']}, reference: {existing['id']}). No new refund was issued.")
-    if amount_egp > o.total_egp:
-        return f"Refund exceeds order total of {o.total_egp} EGP."
+    amount_egp = o.total_egp  # policy: refunds are always for the full order total, never partial
 
     if amount_egp > REFUND_APPROVAL_THRESHOLD_EGP:
         approval_id = create_approval(order_id, amount_egp, reason)
