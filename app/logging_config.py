@@ -1,5 +1,8 @@
 import logging
 import sys
+from pathlib import Path
+
+LOG_FILE = Path(__file__).resolve().parent.parent / "app.log"
 
 
 def setup_logging(level=logging.INFO):
@@ -9,7 +12,7 @@ def setup_logging(level=logging.INFO):
         datefmt="%H:%M:%S",
         handlers=[
             logging.StreamHandler(sys.stdout),
-            logging.FileHandler("app.log", encoding="utf-8"),
+            logging.FileHandler(LOG_FILE, encoding="utf-8"),
         ],
     )
     # quiet down noisy third-party loggers

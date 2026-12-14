@@ -3,6 +3,7 @@ import time
 import logging
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 from pydantic import BaseModel
 
 from app.graph import graph
@@ -85,4 +86,4 @@ def reject(approval_id: str):
     return {"status": "rejected"}
 
 
-app.mount("/", StaticFiles(directory="static", html=True), name="static")
+app.mount("/", StaticFiles(directory=Path(__file__).resolve().parent.parent / "static", html=True), name="static")

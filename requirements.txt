@@ -1,0 +1,14 @@
+langgraph
+langchain
+langchain-core
+langchain-text-splitters
+langchain-openai
+langchain-groq
+langchain-chroma
+chromadb
+langchain-huggingface
+sentence-transformers
+langgraph-checkpoint-sqlite
+fastapi
+uvicorn
+python-dotenv

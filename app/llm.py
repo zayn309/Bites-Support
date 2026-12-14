@@ -1,7 +1,8 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 PROVIDER = os.getenv("LLM_PROVIDER", "groq")  # groq | gemini | ollama | openai
 
