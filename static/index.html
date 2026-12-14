@@ -434,6 +434,7 @@ function addMsg(text, sender) {
   const bubble = document.createElement("div");
   bubble.className = "bubble";
   bubble.textContent = text;
+  if (sender === "bot") bubble.innerHTML = bubble.innerHTML.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 
   row.appendChild(bubble);
   chat.appendChild(row);
