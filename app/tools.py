@@ -2,7 +2,7 @@ import logging
 from dataclasses import dataclass
 
 from langchain_core.tools import tool
-from app.approvals import create_approval, REFUND_APPROVAL_THRESHOLD_EGP
+from app.approvals import create_approval, find_open_approval, REFUND_APPROVAL_THRESHOLD_EGP
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +55,17 @@ def get_order_status(order_id: str) -> str:
         return f"No order found with ID {order_id}."
     return (f"Order {o.id} from {o.restaurant}: {', '.join(o.items)} "
             f"({o.total_egp} EGP). Status: {o.status}. "
-            f"Late by {o.minutes_late} min. Driver: {o.driver or 'not assigned yet'}.")
+            f"Late by {o.minutes_late} min. Driver: {o.driver or 'not assigned yet'}. "
+            f"Refund: {refund_status(o)}.")
+
+
+def refund_status(o) -> str:
+    existing = find_open_approval(o.id)
+    if existing and existing["status"] == "pending":
+        return f"refund of {existing['amount_egp']} EGP pending manager review (reference: {existing['id']})"
+    if existing or o.refunded:
+        return "already refunded"
+    return "none"
 
 
 @tool
@@ -79,6 +89,10 @@ def issue_refund(order_id: str, amount_egp: float, reason: str) -> str:
         return f"No order found with ID {order_id}."
     if o.refunded:
         return f"Order {order_id} was already refunded."
+    existing = find_open_approval(order_id)
+    if existing:
+        return (f"Order {order_id} already has a refund request ({existing['amount_egp']} EGP, "
+                f"status: {existing['status']}, reference: {existing['id']}). No new refund was issued.")
     if amount_egp > o.total_egp:
         return f"Refund exceeds order total of {o.total_egp} EGP."
 
@@ -88,6 +102,7 @@ def issue_refund(order_id: str, amount_egp: float, reason: str) -> str:
                 f"self-service limit, so I've sent it for manager review (reference: {approval_id}). "
                 f"You'll be refunded once it's approved, usually within a few hours.")
 
+    create_approval(order_id, amount_egp, reason, status="approved")  # record it so it survives restarts
     o.refunded = True
     return f"Refunded {amount_egp} EGP for order {order_id}. Reason: {reason}."
 

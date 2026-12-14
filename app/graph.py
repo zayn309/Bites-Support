@@ -4,7 +4,7 @@ from typing import Literal
 from dotenv import load_dotenv
 from langgraph.graph import StateGraph, END, MessagesState
 from langchain.agents import create_agent
-from app.helper import clean_history
+from app.helper import clean_history, language_instruction
 from app.llm import get_llm
 from app.tools import ORDER_TOOLS, BILLING_TOOLS, FAQ_TOOLS
 from app.prompts import SUPERVISOR, ORDER_AGENT, BILLING_AGENT, FAQ_AGENT
@@ -44,6 +44,7 @@ class RoutedState(MessagesState):
 
 def order_node(state: RoutedState) -> dict:
     clean = clean_history(state["messages"])
+    clean.append(language_instruction(clean))
     result = order_agent.invoke({"messages": clean})
     reply = result["messages"][-1]
     return {"messages": [reply]}
@@ -51,6 +52,7 @@ def order_node(state: RoutedState) -> dict:
 
 def billing_node(state: RoutedState) -> dict:
     clean = clean_history(state["messages"])
+    clean.append(language_instruction(clean))
     result = billing_agent.invoke({"messages": clean})
     reply = result["messages"][-1]
     return {"messages": [reply]}
@@ -58,6 +60,7 @@ def billing_node(state: RoutedState) -> dict:
 
 def faq_node(state: RoutedState) -> dict:
     clean = clean_history(state["messages"])
+    clean.append(language_instruction(clean))
     result = faq_agent.invoke({"messages": clean})
     reply = result["messages"][-1]
     return {"messages": [reply]}

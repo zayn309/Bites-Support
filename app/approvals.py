@@ -30,12 +30,12 @@ def init_db():
         """)
 
 
-def create_approval(order_id: str, amount_egp: float, reason: str) -> str:
+def create_approval(order_id: str, amount_egp: float, reason: str, status: str = "pending") -> str:
     approval_id = str(uuid.uuid4())[:8]
     with _get_conn() as conn:
         conn.execute(
-            "INSERT INTO approvals (id, order_id, amount_egp, reason, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
-            (approval_id, order_id, amount_egp, reason, datetime.now(timezone.utc).isoformat()),
+            "INSERT INTO approvals (id, order_id, amount_egp, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (approval_id, order_id, amount_egp, reason, status, datetime.now(timezone.utc).isoformat()),
         )
     logger.info("Approval created: id=%s order=%s amount=%.2f", approval_id, order_id, amount_egp)
     return approval_id
@@ -45,6 +45,16 @@ def list_pending() -> list[dict]:
     with _get_conn() as conn:
         rows = conn.execute("SELECT * FROM approvals WHERE status = 'pending' ORDER BY created_at").fetchall()
         return [dict(r) for r in rows]
+
+
+def find_open_approval(order_id: str) -> dict | None:
+    """Return an existing pending or approved refund request for this order, if any."""
+    with _get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM approvals WHERE order_id = ? AND status IN ('pending', 'approved') LIMIT 1",
+            (order_id,),
+        ).fetchone()
+        return dict(row) if row else None
 
 
 def get_approval(approval_id: str) -> dict | None:
